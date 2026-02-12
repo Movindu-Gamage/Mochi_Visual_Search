@@ -24,6 +24,7 @@ const formatImageSource = (raw: any): string => {
 
   if (str.startsWith('data:image')) return str;
 
+  // Handle raw Base64 strings by adding the necessary prefix
   if (str.length > 50 && !str.startsWith('http')) {
     const cleanBase64 = str.replace(/[^A-Za-z0-9+/=]/g, "");
     return `data:image/png;base64,${cleanBase64}`;
@@ -31,6 +32,7 @@ const formatImageSource = (raw: any): string => {
 
   if (str.startsWith('http')) return str;
 
+  // Fallback to a placeholder service if the data is just a string/prompt
   return `https://image.pollinations.ai/prompt/${encodeURIComponent(str)}?width=1024&height=768&nologo=true&seed=${Math.floor(Math.random() * 1000)}`;
 };
 
@@ -62,14 +64,18 @@ export async function generateAIContent(query: string): Promise<GeneratedContent
     const response = await fetch(`${BACKEND_URL}/generate-content`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      // FIXED: Changed "query" to "prompt" to match your Python backend's data.get('prompt')
-      body: JSON.stringify({ prompt: query }) 
+      // ✅ ALIGNMENT: Changed "prompt" to "query" to match backend/routes.py
+      body: JSON.stringify({ query: query }) 
     });
 
-    if (!response.ok) throw new Error("Mochi's station is busy!");
+    if (!response.ok) {
+        const errorData = await response.json().catch(() => ({}));
+        throw new Error(errorData.error || "Mochi's station is busy!");
+    }
 
     const data = await response.json();
     
+    // Support both direct object return and nested .content return
     const content = data.content || data;
     const rawImage = content.imageUrl || content.image_base64 || "";
 
@@ -84,13 +90,14 @@ export async function generateAIContent(query: string): Promise<GeneratedContent
 
   } catch (error) {
     console.error("Mochi Service Connection Error:", error);
+    // Graceful fallback to prevent UI crash
     return {
       id: `err-${Date.now()}`,
       title: "Friendly Puppy Friend!",
       imageUrl: "https://images.unsplash.com/photo-1583511655857-d19b40a7a54e?w=800",
       type: 'image',
       generatedAt: new Date(),
-      description: "Friendly Puppy Friend!"
+      description: "Mochi is resting right now. Here is a puppy instead!"
     };
   }
 }

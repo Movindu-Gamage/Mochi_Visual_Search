@@ -1,109 +1,85 @@
 import requests
 import logging
-from flask import current_app, request, jsonify
-# UPDATED: Import the Gemini summarizer from your service
-from .gemini_service import summarize_query_for_unsplash
+from flask import current_app
 
-# Setup logging for Mochi's visual brain
+# Set up logging to see what Mochi is doing in the console
 logger = logging.getLogger(__name__)
 
-def init_image_feature(app):
+def search_unsplash(raw_query):
     """
-    Registers the visual routes for Unsplash API.
-    Call this from app.py to activate image searching.
+    Orchestrates the 'Smart Search' flow.
+    1. Sends user prompt to Gemini to extract clean keywords.
+    2. Uses those keywords to fetch high-quality photos from Unsplash.
     """
-    @app.route('/api/visual-search', methods=['POST', 'OPTIONS'])
-    def handle_visual_request():
-        # 1. Handle browser preflight (CORS security check)
-        if request.method == 'OPTIONS':
-            return jsonify({"status": "ok"}), 200
-
-        # 2. Extract and clean the search query
-        data = request.json or {}
-        raw_query = data.get('query', '').strip()
-
-        if not raw_query:
-            logger.warning("Empty search query received.")
-            return jsonify({"error": "Mochi needs a word to search for!"}), 400
-
-        # UPDATED: Use Gemini to distill the query into 1-2 powerful keywords
-        # This makes the Unsplash search MUCH more accurate for long sentences
+    # 💡 Local import to prevent circular dependency with gemini_service
+    from .gemini_service import summarize_query_for_unsplash
+    
+    try:
+        # Step 1: Gemini 3 Flash extracts the 'essence' of the prompt
+        # Example: "I want a photo of a cozy room with a cat" -> "cozy room cat"
         smart_query = summarize_query_for_unsplash(raw_query)
-        logger.info(f"Transforming: '{raw_query}' -> '{smart_query}'")
+        logger.info(f"Mochi thinking: '{raw_query}' -> keywords: '{smart_query}'")
 
-        # 3. Fetch results from Unsplash using the SMART query
-        results = get_unsplash_results(smart_query)
-        
-        return jsonify({
-            "source": "unsplash",
-            "original_query": raw_query,
-            "smart_query": smart_query,
-            "count": len(results),
-            "results": results
-        })
+        # Step 2: Fetch the results using the cleaned-up query
+        return get_unsplash_results(smart_query)
+    except Exception as e:
+        logger.error(f"Smart Search Error: {e}")
+        return []
 
 def get_unsplash_results(query):
-    """
-    Fetches real image results from Unsplash with safety filters.
-    """
-    # Pull the API key from Mochi's configuration
+    """Hits the Unsplash API and returns formatted results."""
+    # Use the key mapped in your config.py
     api_key = current_app.config.get('UNSPLASH_ACCESS_KEY')
     
     if not api_key:
-        logger.error("Mochi Error: UNSPLASH_ACCESS_KEY not found in config or .env!")
+        logger.error("UNSPLASH_ACCESS_KEY is missing from config!")
         return []
 
-    # Unsplash Search Endpoint
     url = "https://api.unsplash.com/search/photos"
-    
-    # Guidelines: content_filter='high' ensures the images are kid-safe
     params = {
         'query': query,
         'client_id': api_key,
-        'per_page': 6,
+        'per_page': 10,       # Number of images to return
         'orientation': 'landscape',
-        'content_filter': 'high'  
+        'content_filter': 'high' # Keeps the results kid-safe/professional
     }
 
     try:
-        # Technical Guideline: Unsplash asks for specific headers
-        headers = {'Accept-Version': 'v1'}
+        response = requests.get(url, params=params, timeout=5)
         
-        response = requests.get(url, params=params, headers=headers, timeout=5)
-        
-        # Check for specific API errors
-        if response.status_code == 401:
-            logger.error("Unsplash Error: Invalid API Key. Check your .env file.")
+        # Check if we hit the Unsplash rate limit (50 requests/hour for Demo keys)
+        if response.status_code == 403:
+            logger.warning("⚠️ Unsplash Rate Limit Hit!")
             return []
-        elif response.status_code == 403:
-            logger.error("Unsplash Error: Rate limit reached (50 requests/hour for Demo).")
-            return []
-            
+
         response.raise_for_status()
         data = response.json()
 
-        results = []
-        for item in data.get('results', []):
-            # We map Unsplash data to Mochi's standard VisualResult format
-            results.append({
-                "id": item.get('id'),
-                "title": item.get('alt_description') or f"Cool picture of {query}",
-                "imageUrl": item['urls']['regular'], 
-                "type": "image",
-                "description": item.get('description') or "",
-                "metadata": {
-                    "photographer": item['user']['name'],
-                    "profile_url": item['user']['links']['html'],
-                    "download_location": item['links'].get('download_location')
-                }
-            })
-            
-        logger.info(f"Mochi found {len(results)} images for smart keyword: '{query}'")
-        return results
-
-    except requests.exceptions.RequestException as e:
-        logger.error(f"Network Error connecting to Unsplash: {e}")
-        return []
+        # Map Unsplash data to the specific format your Frontend expects
+        return [{
+            "id": item.get('id'),
+            "title": item.get('alt_description') or f"Photo of {query}",
+            "imageUrl": item['urls']['regular'], 
+            "photographer": item['user']['name'],
+            # Mandatory attribution for Unsplash API compliance
+            "attributionUrl": f"{item['user']['links']['html']}?utm_source=Mochi_AI&utm_medium=referral",
+            "download_location": item['links'].get('download_location')
+        } for item in data.get('results', [])]
+        
     except Exception as e:
-        logger.error(f"Unexpected Error in Mochi's Search Brain: {e}")
+        logger.error(f"Unsplash API Error: {e}")
         return []
+
+def track_unsplash_download(download_url):
+    """
+    Mandatory Unsplash requirement: You MUST hit the download_location 
+    endpoint when a user 'selects' or 'downloads' an image.
+    """
+    api_key = current_app.config.get('UNSPLASH_ACCESS_KEY')
+    if download_url and api_key:
+        try:
+            # Unsplash just needs a GET request to this URL to track analytics
+            requests.get(download_url, params={'client_id': api_key}, timeout=5)
+            logger.info("📈 Unsplash download tracked successfully.")
+        except Exception as e:
+            logger.error(f"Tracking Error: {e}")
