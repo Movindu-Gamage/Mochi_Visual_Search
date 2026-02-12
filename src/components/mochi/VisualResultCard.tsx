@@ -1,6 +1,7 @@
 import { Play, Image, Film, ExternalLink } from 'lucide-react';
 import type { VisualResult } from '@/services/visualSearchService';
 
+
 /**
  * INTERFACE DEFINITION
  */

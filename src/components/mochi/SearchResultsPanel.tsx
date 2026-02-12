@@ -4,7 +4,6 @@ import type { VisualResult } from '@/services/visualSearchService';
 import VisualResultCard from './VisualResultCard';
 import LoadingSkeleton from './LoadingSkeleton';
 import EmptyState from './EmptyState';
-
 // Keep originality: User's custom interface for internal data mapping
 export interface SearchResultsPanel {
   title: string;

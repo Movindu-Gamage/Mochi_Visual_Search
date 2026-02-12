@@ -46,7 +46,7 @@ def summarize_query_for_unsplash(query):
         
         # Clean the text: remove periods, extra spaces, and newlines
         summarized_text = response.text.strip().replace('.', '').lower()
-        logger.info(f"✨ Query Summarized: '{query}' -> '{summarized_text}'")
+        logger.info(f"Query Summarized: '{query}' -> '{summarized_text}'")
         return summarized_text
         
     except Exception as e:
@@ -89,7 +89,7 @@ def generate_ai_image(query):
         )
 
         if not response.candidates or response.candidates[0].finish_reason == "SAFETY":
-            logger.warning("🛡️ Gemini API Safety Block triggered.")
+            logger.warning("Gemini API Safety Block triggered.")
             return get_fast_ai_fallback(effective_query, True)
 
         ai_title = ""

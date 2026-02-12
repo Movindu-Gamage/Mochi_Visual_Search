@@ -29,7 +29,7 @@ def init_image_feature(app):
         # UPDATED: Use Gemini to distill the query into 1-2 powerful keywords
         # This makes the Unsplash search MUCH more accurate for long sentences
         smart_query = summarize_query_for_unsplash(raw_query)
-        logger.info(f"🔍 Transforming: '{raw_query}' -> '{smart_query}'")
+        logger.info(f"Transforming: '{raw_query}' -> '{smart_query}'")
 
         # 3. Fetch results from Unsplash using the SMART query
         results = get_unsplash_results(smart_query)
@@ -50,7 +50,7 @@ def get_unsplash_results(query):
     api_key = current_app.config.get('UNSPLASH_ACCESS_KEY')
     
     if not api_key:
-        logger.error("❌ Mochi Error: UNSPLASH_ACCESS_KEY not found in config or .env!")
+        logger.error("Mochi Error: UNSPLASH_ACCESS_KEY not found in config or .env!")
         return []
 
     # Unsplash Search Endpoint
@@ -73,10 +73,10 @@ def get_unsplash_results(query):
         
         # Check for specific API errors
         if response.status_code == 401:
-            logger.error("❌ Unsplash Error: Invalid API Key. Check your .env file.")
+            logger.error("Unsplash Error: Invalid API Key. Check your .env file.")
             return []
         elif response.status_code == 403:
-            logger.error("❌ Unsplash Error: Rate limit reached (50 requests/hour for Demo).")
+            logger.error("Unsplash Error: Rate limit reached (50 requests/hour for Demo).")
             return []
             
         response.raise_for_status()
@@ -98,12 +98,12 @@ def get_unsplash_results(query):
                 }
             })
             
-        logger.info(f"✅ Mochi found {len(results)} images for smart keyword: '{query}'")
+        logger.info(f"Mochi found {len(results)} images for smart keyword: '{query}'")
         return results
 
     except requests.exceptions.RequestException as e:
-        logger.error(f"❌ Network Error connecting to Unsplash: {e}")
+        logger.error(f"Network Error connecting to Unsplash: {e}")
         return []
     except Exception as e:
-        logger.error(f"❌ Unexpected Error in Mochi's Search Brain: {e}")
+        logger.error(f"Unexpected Error in Mochi's Search Brain: {e}")
         return []

@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import mochiMascot from '@/assets/mochi-avatar.jpeg';
 import type { GeneratedContent } from '@/services/visualSearchService';
+import EmptyState from './EmptyState';
 
 interface GenerateWithMochiPanelProps {
   generatedContent: GeneratedContent | null;
